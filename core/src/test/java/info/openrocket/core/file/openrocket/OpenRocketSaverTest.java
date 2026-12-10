@@ -63,6 +63,7 @@ import info.openrocket.core.rocketcomponent.BodyTube;
 import info.openrocket.core.rocketcomponent.FlightConfiguration;
 import info.openrocket.core.rocketcomponent.FlightConfigurationId;
 import info.openrocket.core.rocketcomponent.InnerTube;
+import info.openrocket.core.rocketcomponent.MassComponent;
 import info.openrocket.core.rocketcomponent.MotorMount;
 import info.openrocket.core.rocketcomponent.Rocket;
 import info.openrocket.core.rocketcomponent.RocketComponent;
@@ -425,6 +426,38 @@ public class OpenRocketSaverTest {
 		assertFalse(loadedRandomSeedSimulation.getOptions().isRandomSeedFixed());
 	}
 	
+	/**
+	 * Regression test for #3398: with mass override enabled, the saved {@code <mass>}
+	 * must hold the component's own mass, not the override mass.  Otherwise reloading
+	 * the file replaces the component mass with the override value, so turning the
+	 * override off later shows the override value instead of the mass the user entered.
+	 */
+	@Test
+	public void testMassComponentOverrideSavesComponentMass() {
+		Rocket rocket = new Rocket();
+		AxialStage stage = new AxialStage();
+		rocket.addChild(stage);
+		BodyTube bodyTube = new BodyTube(0.4, 0.05, 0.002);
+		stage.addChild(bodyTube);
+		MassComponent massComponent = new MassComponent();
+		bodyTube.addChild(massComponent);
+		rocket.enableEvents();
+
+		massComponent.setComponentMass(0.05);
+		massComponent.setOverrideMass(0.2);
+		massComponent.setMassOverridden(true);
+
+		OpenRocketDocument rocketDoc = OpenRocketDocumentFactory.createDocumentFromRocket(rocket);
+		File file = saveRocket(rocketDoc, new StorageOptions());
+		OpenRocketDocument rocketDocLoaded = loadRocket(file.getPath());
+
+		MassComponent loaded = (MassComponent) rocketDocLoaded.getRocket().getStage(0).getChild(0).getChild(0);
+		assertTrue(loaded.isMassOverridden());
+		assertEquals(0.2, loaded.getOverrideMass(), 1e-9);
+		assertEquals(0.05, loaded.getComponentMass(), 1e-9,
+				"Saving a mass-overridden component must not overwrite its own mass with the override value");
+	}
+
 	////////////////////////////////
 	// Tests for File Version 1.11 //
 	////////////////////////////////
